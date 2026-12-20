@@ -13,7 +13,7 @@ def f1 : Nat → Nat := show_raw_term fun n => match n with | 0 => 1 | k+1 => k
 -- `grind` abstracts its proof into an auxiliary lemma
 /--
 info: Try this:
-  [apply] raw⟦ (@And.intro p p h (@Classical.byContradiction p (fun (h_1 : (@Not p)) => (@id.{0} @False (@Eq.mp.{0} @True @False (@Eq.trans.{1} Prop @True p @False (@Eq.symm.{1} Prop p @True (@eq_true p h)) (@eq_false p h_1)) @True.intro))))) ⟧
+  [apply] raw⟦ (@And.intro p p h h) ⟧
 -/
 #guard_msgs in
 theorem f2 (p : Prop) (h : p) : p ∧ p := show_raw_term ⟨h, by grind⟩
