@@ -473,6 +473,32 @@ private def resolveDelayedMVarAssignments (e : Expr) : MetaM Expr := do
   return e
 
 /--
+Remove a redundant `Classical.byContradiction` when the final conflict already
+contains a proof of the target independent of the negated goal. Congruence
+closure encodes the same conflict as a proof of `True = False`.
+-/
+private def recoverGrindProof? (e : Expr) : Option Expr := do
+  let_expr Classical.byContradiction target k := e | none
+  let .lam _ _ body _ := k.consumeMData | none
+  let body := body.consumeMData
+  let body := if body.isAppOfArity ``id 2 then body.appArg!.consumeMData else body
+  let h := mkBVar 0
+  let proof ← if body.isApp && body.appFn!.consumeMData == h then
+    pure body.appArg!
+  else
+    -- `p : target` and `h : ¬ target` give `True = target = False`.
+    let_expr Eq.mp _ _ conflict _ := body | none
+    let_expr Eq.trans _ _ _ _ left right := conflict | none
+    let_expr Eq.symm _ _ _ pos := left | none
+    let_expr eq_true prop p := pos | none
+    let_expr eq_false _ neg := right | none
+    guard (neg.consumeMData == h && prop == target.liftLooseBVars 0 1)
+    pure p
+  -- Dropping the lambda is safe only if `proof` does not capture `h`.
+  guard (!proof.hasLooseBVar 0 && !proof.hasExprMVar)
+  return proof.lowerLooseBVars 1 1
+
+/--
 A helper combinator for executing a `grind`-based terminal tactic.
 Given an input goal `mvarId`, it cleans up local hypotheses corresponding to internal details,
 creates an auxiliary meta-variable `mvarId'`, and executes `k mvarId'`.
@@ -512,6 +538,7 @@ where
     return a
 
   finalize (val : Expr) : MetaM Expr := do
+    let val := val.replace recoverGrindProof?
     trace[grind.debug.proof] "{val}"
     let type ← inferType val
     -- `grind` proofs are often big, if `abstractProof` is true, we create an auxiliary theorem.
